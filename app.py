@@ -15,6 +15,8 @@ load_dotenv()
 app = Flask(__name__)
 
 _BACKGROUND_REFRESH_INTERVAL = 4 * 3600  # check every 4 hours
+_startup_lock = threading.Lock()
+_startup_done = False
 
 
 def _background_token_refresh():
@@ -30,6 +32,29 @@ def _background_token_refresh():
                 fitbit.refresh_fitbit_token()
         except Exception as e:
             print(f"[bg-refresh] Error: {e}")
+
+
+def _startup_token_refresh():
+    """Refresh tokens once at startup (works under gunicorn, not only python app.py)."""
+    global _startup_done
+    with _startup_lock:
+        if _startup_done:
+            return
+        _startup_done = True
+        if oura._token_needs_refresh():
+            print("[startup] Oura token expiring soon, refreshing...")
+            oura.refresh_oura_token()
+        if fitbit._token_needs_refresh():
+            print("[startup] Fitbit token expiring soon, refreshing...")
+            fitbit.refresh_fitbit_token()
+
+
+@app.before_request
+def _ensure_tokens_on_startup():
+    _startup_token_refresh()
+
+
+threading.Thread(target=_background_token_refresh, daemon=True).start()
 
 
 def _format_sleep_debt_seconds(sec):
@@ -219,7 +244,6 @@ def health():
 
 
 if __name__ == "__main__":
-    t = threading.Thread(target=_background_token_refresh, daemon=True)
-    t.start()
+    _startup_token_refresh()
     port = int(os.getenv("PORT", "8000"))
     app.run(host="0.0.0.0", port=port)

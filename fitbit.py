@@ -6,7 +6,10 @@ import datetime
 import base64
 from dotenv import load_dotenv, set_key
 
+import token_store
+
 load_dotenv()
+token_store.apply_cached_tokens()
 
 FITBIT_API_URL = "https://api.fitbit.com/1/user/-"
 ENV_PATH = ".env"
@@ -16,17 +19,31 @@ _refresh_lock = threading.Lock()
 
 
 def save_token(access_token, refresh_token, expires_in=None):
-    """Save new tokens to environment and .env file, including expiry timestamp."""
+    """Save new tokens to environment, .env file, and token cache."""
     os.environ["FITBIT_ACCESS_TOKEN"] = access_token
     os.environ["FITBIT_REFRESH_TOKEN"] = refresh_token
 
-    set_key(ENV_PATH, "FITBIT_ACCESS_TOKEN", access_token)
-    set_key(ENV_PATH, "FITBIT_REFRESH_TOKEN", refresh_token)
+    cache = {
+        "FITBIT_ACCESS_TOKEN": access_token,
+        "FITBIT_REFRESH_TOKEN": refresh_token,
+    }
+
+    try:
+        set_key(ENV_PATH, "FITBIT_ACCESS_TOKEN", access_token)
+        set_key(ENV_PATH, "FITBIT_REFRESH_TOKEN", refresh_token)
+    except OSError:
+        pass
 
     if expires_in:
         expires_at = str(int(time.time()) + int(expires_in))
         os.environ["FITBIT_TOKEN_EXPIRES_AT"] = expires_at
-        set_key(ENV_PATH, "FITBIT_TOKEN_EXPIRES_AT", expires_at)
+        cache["FITBIT_TOKEN_EXPIRES_AT"] = expires_at
+        try:
+            set_key(ENV_PATH, "FITBIT_TOKEN_EXPIRES_AT", expires_at)
+        except OSError:
+            pass
+
+    token_store.save_provider_tokens("fitbit", cache)
 
 
 def _token_needs_refresh():

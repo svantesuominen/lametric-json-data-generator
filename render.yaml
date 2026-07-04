@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: lametric-json-data-generator
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 1 --timeout 120 --bind 0.0.0.0:$PORT app:app
+    envVars:
+      - key: TOKEN_CACHE_PATH
+        value: /tmp/token_cache.json
+      - key: PYTHON_VERSION
+        value: "3.13.5"

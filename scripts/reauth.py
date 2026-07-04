@@ -25,6 +25,8 @@ os.chdir(ROOT)
 import requests
 from dotenv import load_dotenv, set_key
 
+import token_store
+
 load_dotenv(ROOT / ".env")
 ENV_PATH = str(ROOT / ".env")
 REDIRECT_URI = "http://localhost:8080"
@@ -123,10 +125,16 @@ def reauth_oura() -> bool:
             os.environ[env_key] = val
 
     expires_in = tokens.get("expires_in")
+    cache = {
+        "OURA_ACCESS_TOKEN": os.environ.get("OURA_ACCESS_TOKEN", ""),
+        "OURA_REFRESH_TOKEN": os.environ.get("OURA_REFRESH_TOKEN", ""),
+    }
     if expires_in:
         expires_at = str(int(time.time()) + int(expires_in))
         set_key(ENV_PATH, "OURA_TOKEN_EXPIRES_AT", expires_at)
         os.environ["OURA_TOKEN_EXPIRES_AT"] = expires_at
+        cache["OURA_TOKEN_EXPIRES_AT"] = expires_at
+    token_store.save_provider_tokens("oura", cache)
 
     print("OK    Oura tokens saved to .env")
     return True
@@ -185,10 +193,16 @@ def reauth_fitbit() -> bool:
         set_key(ENV_PATH, "FITBIT_USER_ID", user_id)
 
     expires_in = tokens.get("expires_in")
+    cache = {
+        "FITBIT_ACCESS_TOKEN": os.environ.get("FITBIT_ACCESS_TOKEN", ""),
+        "FITBIT_REFRESH_TOKEN": os.environ.get("FITBIT_REFRESH_TOKEN", ""),
+    }
     if expires_in:
         expires_at = str(int(time.time()) + int(expires_in))
         set_key(ENV_PATH, "FITBIT_TOKEN_EXPIRES_AT", expires_at)
         os.environ["FITBIT_TOKEN_EXPIRES_AT"] = expires_at
+        cache["FITBIT_TOKEN_EXPIRES_AT"] = expires_at
+    token_store.save_provider_tokens("fitbit", cache)
 
     print("OK    Fitbit tokens saved to .env")
     return True
@@ -209,6 +223,14 @@ def main() -> int:
     print(f"  Fitbit: {'OK' if fitbit_ok else 'FAILED'}")
 
     if oura_ok or fitbit_ok:
+        print("\n=== Paste into Render Environment ===")
+        for key in [
+            "OURA_ACCESS_TOKEN", "OURA_REFRESH_TOKEN", "OURA_TOKEN_EXPIRES_AT",
+            "FITBIT_ACCESS_TOKEN", "FITBIT_REFRESH_TOKEN", "FITBIT_TOKEN_EXPIRES_AT",
+        ]:
+            val = (os.getenv(key) or "").strip().strip("'\"")
+            if val:
+                print(f"{key}={val}")
         print("\nRun  python3 scripts/test_env.py  to verify.")
     return 0 if (oura_ok and fitbit_ok) else 1
 
